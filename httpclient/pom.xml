@@ -109,4 +109,32 @@
         </plugins>
     </build>
 
+    <profiles>
+        <profile>
+            <id>ci-local-maven-repo</id>
+            <activation>
+                <property>
+                    <name>env.CI</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <repositories>
+                <repository>
+                    <id>httpclient-local</id>
+                    <url>file://${project.basedir}/maven-repo</url>
+                    <releases><enabled>true</enabled></releases>
+                    <snapshots><enabled>false</enabled></snapshots>
+                </repository>
+            </repositories>
+            <pluginRepositories>
+                <pluginRepository>
+                    <id>httpclient-local</id>
+                    <url>file://${project.basedir}/maven-repo</url>
+                    <releases><enabled>true</enabled></releases>
+                    <snapshots><enabled>false</enabled></snapshots>
+                </pluginRepository>
+            </pluginRepositories>
+        </profile>
+    </profiles>
+
 </project>
