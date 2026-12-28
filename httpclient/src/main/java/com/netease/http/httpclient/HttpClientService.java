@@ -259,6 +259,65 @@ public class HttpClientService {
         return null;
     }
 
+    /**
+     * 流式下载：响应体直接分块写入临时文件，避免整文件进入 byte[]。
+     *
+     * @param requestParam 请求参数，使用其中的 url 和 header
+     * @param restTemplateFinal RestTemplate
+     * @param fileName 下载文件名，主要用于提取后缀；可为空
+     * @return 临时文件，调用方负责删除
+     */
+    public File downloadFileStream(RequestParamAllBodyTypeInner requestParam, RestTemplate restTemplateFinal, String fileName) {
+        if (requestParam == null) {
+            throw new IllegalArgumentException("requestParam不能为空");
+        }
+        if (requestParam.getHeader() == null) {
+            requestParam.setHeader(new HashMap<>());
+        }
+        String url = requestParam.getUrl() == null ? "" : requestParam.getUrl();
+        URI uri = UriComponentsBuilder.fromUriString(url).build().encode().toUri();
+        HttpMethod requestMethod = HttpMethod.resolve(
+                (requestParam.getHttpMethod() == null ? HttpMethod.GET.name() : requestParam.getHttpMethod()).toUpperCase());
+        if (requestMethod == null) {
+            throw new IllegalArgumentException("不支持的HTTP方法: " + requestParam.getHttpMethod());
+        }
+        return restTemplateFinal.execute(uri, requestMethod, request -> {
+            requestParam.getHeader().forEach((headerName, headerValue) -> {
+                if (headerName != null && headerValue != null) {
+                    request.getHeaders().add((String) headerName, (String) headerValue);
+                }
+            });
+        }, response -> {
+            if (!response.getStatusCode().is2xxSuccessful()) {
+                throw new IOException("文件下载失败，HTTP状态码: " + response.getStatusCode().value());
+            }
+            String finalFileName = getFileNameFromResponse(fileName,
+                    new ResponseEntity<Object>(response.getHeaders(), response.getStatusCode()));
+            String ext = "";
+            if (finalFileName.contains(".")) {
+                ext = finalFileName.substring(finalFileName.lastIndexOf("."));
+            }
+            File file = File.createTempFile("httpclient-", ext);
+            try (InputStream inputStream = response.getBody();
+                 OutputStream outputStream = new FileOutputStream(file)) {
+                if (inputStream == null) {
+                    throw new IOException("文件下载失败，响应体为空");
+                }
+                byte[] buffer = new byte[64 * 1024];
+                int len;
+                while ((len = inputStream.read(buffer)) != -1) {
+                    outputStream.write(buffer, 0, len);
+                }
+            } catch (Exception e) {
+                if (file.exists()) {
+                    file.delete();
+                }
+                throw e;
+            }
+            return file;
+        });
+    }
+
     public <T> String getFileNameFromResponse(String fileName, ResponseEntity<T> response) {
         List<String> resHeaders = response.getHeaders().get("Content-Disposition");
         if (StringUtils.isEmpty(fileName)) {
